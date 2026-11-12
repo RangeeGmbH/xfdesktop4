@@ -2127,6 +2127,14 @@ xfdesktop_icon_view_motion_notify(GtkWidget *widget, GdkEventMotion *evt) {
         && icon_view->item_under_pointer != NULL
         && !icon_view->definitely_dragging)
     {
+        /* If the initiating button release got missed/suppressed (e.g. while
+         * context-menu handling is short-circuited), don't stay stuck in
+         * maybe_begin_drag: it blocks normal hover updates and makes icons feel
+         * intermittently unclickable until another press/release cycle. */
+        if ((evt->state & (GDK_BUTTON1_MASK | GDK_BUTTON3_MASK)) == 0) {
+            xfdesktop_icon_view_clear_drag_event(icon_view);
+            update_item_under_pointer(icon_view, evt->window, evt->x, evt->y);
+        } else {
         /* we might have the start of an icon click + drag here */
         icon_view->definitely_dragging = xfdesktop_icon_view_maybe_begin_drag(icon_view, evt);
         if (icon_view->definitely_dragging) {
@@ -2136,6 +2144,7 @@ xfdesktop_icon_view_motion_notify(GtkWidget *widget, GdkEventMotion *evt) {
 
             icon_view->maybe_begin_drag = FALSE;
             ret = TRUE;
+        }
         }
     } else if (icon_view->maybe_begin_drag
                && ((icon_view->item_under_pointer == NULL

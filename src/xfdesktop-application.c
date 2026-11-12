@@ -130,18 +130,18 @@ static gint xfdesktop_application_handle_local_options(GApplication *g_applicati
 static gint xfdesktop_application_command_line(GApplication *g_application,
                                                GApplicationCommandLine *command_line);
 
-static void popup_root_menu(XfdesktopApplication *app,
-                            XfceDesktop *desktop,
-                            guint button,
-                            gint x,
-                            gint y,
-                            guint activate_time);
-static void popup_secondary_root_menu(XfdesktopApplication *app,
-                                      XfceDesktop *desktop,
-                                      guint button,
-                                      gint x,
-                                      gint y,
-                                      guint activate_time);
+static gboolean popup_root_menu(XfdesktopApplication *app,
+                                XfceDesktop *desktop,
+                                guint button,
+                                gint x,
+                                gint y,
+                                guint activate_time);
+static gboolean popup_secondary_root_menu(XfdesktopApplication *app,
+                                          XfceDesktop *desktop,
+                                          guint button,
+                                          gint x,
+                                          gint y,
+                                          guint activate_time);
 
 static gboolean xfce_desktop_button_press_event(GtkWidget *widget,
                                                 GdkEventButton *evt,
@@ -1302,7 +1302,7 @@ xfce_desktop_menu_deactivated(GtkWidget *menu, XfdesktopApplication *app) {
     g_idle_add(xfce_desktop_menu_destroy_idled, menu);
 }
 
-static void
+static gboolean
 do_menu_popup(XfdesktopApplication *app,
               XfceDesktop *desktop,
               guint button,
@@ -1347,7 +1347,7 @@ do_menu_popup(XfdesktopApplication *app,
         if (menu != NULL) {
             gtk_widget_destroy(GTK_WIDGET(menu));
         }
-        return;
+        return FALSE;
     }
 
     menu = (*populate_func)(menu, gtk_widget_get_scale_factor(GTK_WIDGET(desktop)));
@@ -1369,17 +1369,20 @@ do_menu_popup(XfdesktopApplication *app,
 
         app->active_root_menu = menu;
         xfce_gtk_menu_popup_until_mapped(menu, NULL, NULL, NULL, NULL, button, activate_time);
+        return TRUE;
     }
+
+    return FALSE;
 }
 
 
-static void
+static gboolean
 popup_root_menu(XfdesktopApplication *app, XfceDesktop *desktop, guint button, gint x, gint y, guint activate_time) {
     DBG("entering");
-    do_menu_popup(app, desktop, button, x, y, activate_time, TRUE, menu_populate);
+    return do_menu_popup(app, desktop, button, x, y, activate_time, TRUE, menu_populate);
 }
 
-static void
+static gboolean
 popup_secondary_root_menu(XfdesktopApplication *app,
                           XfceDesktop *desktop,
                           guint button,
@@ -1388,7 +1391,7 @@ popup_secondary_root_menu(XfdesktopApplication *app,
                           guint activate_time)
 {
     DBG("entering");
-    do_menu_popup(app, desktop, button, x, y, activate_time, FALSE, windowlist_populate);
+    return do_menu_popup(app, desktop, button, x, y, activate_time, FALSE, windowlist_populate);
 }
 
 static gboolean
@@ -1430,8 +1433,7 @@ xfce_desktop_button_press_event(GtkWidget *w, GdkEventButton *evt, XfdesktopAppl
                 gtk_grab_add(w);
             }
 
-            popup_root_menu(app, desktop, button, evt->x, evt->y, evt->time);
-            return TRUE;
+            return popup_root_menu(app, desktop, button, evt->x, evt->y, evt->time);
         } else if(button == 2 || (button == 1 && (state & GDK_SHIFT_MASK)
                                   && (state & GDK_CONTROL_MASK)))
         {
@@ -1440,8 +1442,7 @@ xfce_desktop_button_press_event(GtkWidget *w, GdkEventButton *evt, XfdesktopAppl
                 gtk_grab_add(w);
             }
 
-            popup_secondary_root_menu(app, desktop, button, evt->x, evt->y, evt->time);
-            return TRUE;
+            return popup_secondary_root_menu(app, desktop, button, evt->x, evt->y, evt->time);
         }
     }
 
@@ -1464,6 +1465,7 @@ xfce_desktop_popup_menu(GtkWidget *w, XfdesktopApplication *app) {
     GdkEvent *evt;
     gint x, y;
     guint button, etime;
+    gboolean handled;
 
     DBG("entering");
 
@@ -1483,10 +1485,9 @@ xfce_desktop_popup_menu(GtkWidget *w, XfdesktopApplication *app) {
         etime = gtk_get_current_event_time();
     }
 
-    popup_root_menu(app, desktop, button, x, y, etime);
-
+    handled = popup_root_menu(app, desktop, button, x, y, etime);
     gdk_event_free((GdkEvent*)evt);
-    return TRUE;
+    return handled;
 }
 
 static gboolean
