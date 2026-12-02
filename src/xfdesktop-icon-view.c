@@ -3048,7 +3048,7 @@ xfdesktop_icon_view_unplace_item(XfdesktopIconView *icon_view,
 
     if (icon_view->grid_layout != NULL
         && row >= 0 && row < icon_view->nrows
-        && col >= 0 && row < icon_view->ncols
+        && col >= 0 && col < icon_view->ncols
         && xfdesktop_icon_view_item_in_slot(icon_view, row, col) == item)
     {
         icon_view->grid_layout[col * icon_view->nrows + row] = NULL;
@@ -3811,14 +3811,15 @@ xfdesktop_icon_view_size_grid(XfdesktopIconView *icon_view)
     }
 
     gboolean grid_changed = old_nrows != new_grid_params.nrows || old_ncols != new_grid_params.ncols;
+    gboolean grid_geometry_changed = old_xmargin != new_grid_params.xmargin
+                                    || old_ymargin != new_grid_params.ymargin
+                                    || old_xspacing != new_grid_params.xspacing
+                                    || old_yspacing != new_grid_params.yspacing;
     gsize new_size = grid_layout_bytes(new_grid_params.nrows, new_grid_params.ncols);
 
-    if (grid_changed
-        || old_xmargin != new_grid_params.xmargin
-        || old_ymargin != new_grid_params.ymargin
-        || old_xspacing != new_grid_params.xspacing
-        || old_yspacing != new_grid_params.yspacing)
+    if (grid_changed || grid_geometry_changed)
     {
+        /* Invalidate old draw regions before updating grid geometry. */
         xfdesktop_icon_view_invalidate_all(icon_view, FALSE);
     }
 
@@ -3848,6 +3849,9 @@ xfdesktop_icon_view_size_grid(XfdesktopIconView *icon_view)
     if (grid_changed) {
         g_signal_emit(icon_view, __signals[SIG_END_GRID_RESIZE], 0);
         xfdesktop_icon_view_place_items(icon_view);
+    } else if (grid_geometry_changed) {
+        /* Rebuild hit regions with the new margin/spacing values. */
+        xfdesktop_icon_view_invalidate_all(icon_view, TRUE);
     }
     g_signal_emit(G_OBJECT(icon_view), __signals[SIG_RESIZE_EVENT], 0, NULL);
 
@@ -4701,6 +4705,10 @@ xfdesktop_icon_view_widget_coords_to_slot_coords(XfdesktopIconView *icon_view,
                                                  gint *col_out)
 {
     g_return_val_if_fail(XFDESKTOP_IS_ICON_VIEW(icon_view), FALSE);
+
+    if (wx < icon_view->xmargin || wy < icon_view->ymargin) {
+        return FALSE;
+    }
 
     gint row = (wy - icon_view->ymargin) / (SLOT_SIZE + icon_view->yspacing);
     gint col = (wx - icon_view->xmargin) / (SLOT_SIZE + icon_view->xspacing);
